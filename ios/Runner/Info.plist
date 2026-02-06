@@ -56,6 +56,8 @@
 		<true/>
 		<key>UIStatusBarHidden</key>
 		<false/>
+	<key>GMSApiKey</key>
+	<string>AIzaSyCnxA4y-ivBptmTYhSaTaywF8auI2XB4jU</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>LeadBook needs access to your photo library to select images for leads.</string>
 	<key>NSCameraUsageDescription</key>
