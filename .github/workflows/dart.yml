@@ -17,24 +17,28 @@ jobs:
           channel: 'stable'
           architecture: x64
       
-      - name: Get dependencies
-        run: flutter pub get
+      - name: Get Flutter dependencies
+        run: |
+          flutter --version
+          flutter pub get
+          
+          # Generate the necessary iOS files
+          flutter precache --ios
       
       - name: Setup Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
       
-      - name: Create unsigned build using archive
+      - name: Install CocoaPods dependencies
         run: |
           cd ios
-          
-          # Clean any previous builds
-          flutter clean
-          
-          # Install pods
           pod repo update
           pod install
+      
+      - name: Build iOS archive without code signing
+        run: |
+          cd ios
           
           # Build archive without code signing
           xcodebuild archive \
@@ -49,11 +53,17 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             DEVELOPMENT_TEAM=""
           
-          echo "✅ Archive created"
+          echo "✅ Archive created successfully"
       
       - name: Create IPA from Archive
         run: |
           cd ios/build
+          
+          # Verify archive exists
+          if [ ! -d "Runner.xcarchive" ]; then
+            echo "❌ Archive not found"
+            exit 1
+          fi
           
           # Extract app from archive
           mkdir -p Payload
@@ -69,7 +79,7 @@ jobs:
           echo "✅ IPA created successfully"
           ls -lh ../../build/ios/iphoneos/FlutterIpaExport.ipa
       
-      - name: Upload to Release
+      - name: Upload to GitHub Release
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
@@ -79,13 +89,25 @@ jobs:
           body: |
             ## 📱 iOS Build #${{ github.run_number }}
             
-            ### Installation with AltStore:
-            1. Download FlutterIpaExport.ipa
-            2. Open AltStore on your iPhone  
-            3. Tap My Apps → + → Select this IPA
-            4. Wait for installation
+            **Build Date:** ${{ github.event.repository.updated_at }}
+            **Commit:** ${{ github.sha }}
             
-            ⚠️ This is an unsigned build for sideloading only
+            ### 📥 Installation with AltStore:
+            1. Download `FlutterIpaExport.ipa` below
+            2. Open AltStore app on your iPhone
+            3. Tap "My Apps" tab → "+" button
+            4. Select the downloaded IPA file
+            5. Wait for installation to complete
+            
+            ### ⚠️ Important Notes:
+            - This is an **unsigned build** for sideloading only
+            - Requires AltStore or similar sideloading tool
+            - Will not work with direct installation via iTunes/Finder
+            
+            ### 🔧 Build Info:
+            - Platform: iOS
+            - Configuration: Release
+            - Signing: None (unsigned)
       
       - name: Upload as Artifact
         uses: actions/upload-artifact@v4
