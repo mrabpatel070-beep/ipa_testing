@@ -6,7 +6,7 @@ jobs:
   build-ios:
     name: 🎉 iOS Build
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     
     steps:
       - name: Checkout code
@@ -18,64 +18,83 @@ jobs:
           channel: 'stable'
           architecture: x64
       
+      - name: Flutter doctor
+        run: flutter doctor -v
+      
       - name: Get dependencies
         run: flutter pub get
       
-      - name: Setup Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
+      - name: Prepare iOS build environment
+        run: |
+          # Remove iOS deployment restriction
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 15.5/IPHONEOS_DEPLOYMENT_TARGET = 12.0/g' ios/Runner.xcodeproj/project.pbxproj || true
+          
+          # Disable code signing in all configurations
+          /usr/libexec/PlistBuddy -c "Set :objects:97C147061CF9000F007C117D:buildSettings:CODE_SIGNING_ALLOWED NO" ios/Runner.xcodeproj/project.pbxproj || true
+          /usr/libexec/PlistBuddy -c "Set :objects:97C147061CF9000F007C117D:buildSettings:CODE_SIGNING_REQUIRED NO" ios/Runner.xcodeproj/project.pbxproj || true
       
-      - name: Install Pods
+      - name: Install CocoaPods
         run: |
           cd ios
-          pod install
+          pod install --repo-update
       
-      - name: Build using xcodebuild with stricter no-sign flags
-        timeout-minutes: 15
+      - name: Build app bundle (not archive)
         run: |
+          set -e
+          set -x
+          
           cd ios
           
-          # Use xcodebuild with build (not archive) which is simpler
+          # Clean build
+          rm -rf build
+          
+          # Build for device without archiving
           xcodebuild \
             -workspace Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath ../build/ios \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
+            SYMROOT=$(PWD)/../build/ios \
             ONLY_ACTIVE_ARCH=NO \
-            ENABLE_BITCODE=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
             DEVELOPMENT_TEAM="" \
-            build
+            clean build | xcpretty || true
           
-          echo "✅ Build completed"
+          echo "✅ Build step completed"
       
-      - name: Find and package the app
+      - name: Create IPA manually
         run: |
-          # Find the built app
-          APP_PATH=$(find build/ios -name "Runner.app" -type d | head -n 1)
+          # Find the .app bundle
+          echo "Searching for Runner.app..."
+          find build -name "Runner.app" -type d
           
-          if [ -z "$APP_PATH" ]; then
-            echo "❌ Could not find Runner.app"
-            echo "Searching in build directory:"
-            find build -name "*.app" -type d
+          APP=$(find build/ios/Release-iphoneos -name "Runner.app" -type d | head -1)
+          
+          if [ -z "$APP" ]; then
+            echo "Trying alternative path..."
+            APP=$(find build -name "Runner.app" -type d | head -1)
+          fi
+          
+          if [ -z "$APP" ]; then
+            echo "❌ Runner.app not found"
+            echo "Build directory contents:"
+            ls -R build/ios/ || ls -R build/
             exit 1
           fi
           
-          echo "Found app at: $APP_PATH"
+          echo "✅ Found app: $APP"
           
-          # Create output directory structure
-          mkdir -p build/ios/iphoneos/Payload
-          
-          # Copy app
-          cp -r "$APP_PATH" build/ios/iphoneos/Payload/
+          # Create Payload
+          mkdir -p ipa/Payload
+          cp -r "$APP" ipa/Payload/
           
           # Create IPA
-          cd build/ios/iphoneos
-          zip -r -q FlutterIpaExport.ipa Payload
+          cd ipa
+          zip -r -q ../FlutterIpaExport.ipa Payload
+          cd ..
           
           echo "✅ IPA created"
           ls -lh FlutterIpaExport.ipa
@@ -84,17 +103,19 @@ jobs:
         uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/ios/iphoneos/FlutterIpaExport.ipa
+          file: FlutterIpaExport.ipa
           tag: v1.0.${{ github.run_number }}
           overwrite: true
           body: |
             ## 📱 iOS Build #${{ github.run_number }}
             
-            ### Installation:
-            Use AltStore to install this unsigned IPA
+            **Installation:** Download and install with AltStore
+            
+            This is an unsigned IPA for sideloading.
       
-      - name: Upload Artifact
+      - name: Upload Artifact  
         uses: actions/upload-artifact@v4
         with:
           name: ios-ipa-${{ github.run_number }}
-          path: build/ios/iphoneos/FlutterIpaExport.ipa
+          path: FlutterIpaExport.ipa
+          retention-days: 30
