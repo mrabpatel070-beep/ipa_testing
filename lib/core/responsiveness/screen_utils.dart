@@ -1,0 +1,26 @@
+import 'package:flutter/material.dart';
+
+/// Utility class to handle screen size detection and responsiveness logic.
+class ScreenUtils {
+  // Breakpoints
+  static const double mobileBreakpoint = 600;
+  static const double tabletBreakpoint = 1024;
+
+  static bool isMobile(BuildContext context) =>
+      MediaQuery.of(context).size.width < mobileBreakpoint;
+
+  static bool isTablet(BuildContext context) =>
+      MediaQuery.of(context).size.width >= mobileBreakpoint &&
+      MediaQuery.of(context).size.width < tabletBreakpoint;
+
+  static bool isDesktop(BuildContext context) =>
+      MediaQuery.of(context).size.width >= tabletBreakpoint;
+
+  // Helper to get width
+  static double width(BuildContext context) =>
+      MediaQuery.of(context).size.width;
+
+  // Helper to get height
+  static double height(BuildContext context) =>
+      MediaQuery.of(context).size.height;
+}

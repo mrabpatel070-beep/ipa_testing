@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "557680260364",
+    "project_id": "leadbook-97ea9",
+    "storage_bucket": "leadbook-97ea9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:557680260364:android:edf76b0a79944089518529",
+        "android_client_info": {
+          "package_name": "com.example.leadbook"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDewftwV0E3tUqeWhWdjU1cqqLUNe8SNCw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

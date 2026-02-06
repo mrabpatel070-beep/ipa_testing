@@ -1,0 +1,149 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+
+    
+    // USERS COLLECTION (Global - for Auth/Session)
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+      
+      // Session subcollection
+      match /session/{document=**} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow write: if request.auth != null && request.auth.uid == userId
+                     && request.resource.data.keys().hasAll(['deviceId', 'isActive', 'lastLogin'])
+                     && request.resource.data.isActive is bool;
+      }
+    }
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function belongsToCompany(companyId) {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/companies/$(companyId)/users/$(request.auth.uid)).data.companyId == companyId;
+    }
+    
+    function isAdmin(companyId) {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/companies/$(companyId)/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    // Allow reads on companies docs (needed for company existence check)
+    match /companies/{companyId} {
+      // Allow anyone to read company info (needed for registration check)
+      allow read: if true;
+      allow write: if false;  // Prevent changes to company docs
+    }
+    
+    // Rules for user subcollections
+    match /companies/{companyId}/users/{userId} {
+      // Allow self-registration: Auth'd, UID matches, company/role correct
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.companyId == companyId
+                    && request.resource.data.role == 'staff'
+                    && request.resource.data.keys().hasAll(['uid', 'name', 'email', 'role', 'companyId', 'createdAt'])
+                    && (!request.resource.data.keys().hasAny(['role']) || request.resource.data.role in ['staff', 'admin']);
+      
+      // Allow reads for auth'd users (to fetch own/other user data)
+      allow read: if request.auth != null;
+      
+      // Allow user to update their own data, OR admin to update any user
+      allow update: if request.auth != null && (
+        request.auth.uid == userId || isAdmin(companyId)
+      );
+
+      // Allow admin to delete users
+      allow delete: if request.auth != null && isAdmin(companyId);
+    }
+    
+    // PRODUCTS SUBCOLLECTION
+    match /companies/{companyId}/products/{productId} {
+      // Allow all authenticated users in the company to read products
+      allow read: if isSignedIn();
+      
+      // Allow authenticated users to create products (for initialization)
+      allow create: if isSignedIn();
+      
+      // Allow updates/deletes only for admins
+      allow update, delete: if isSignedIn() && isAdmin(companyId);
+    }
+    
+    // LEADS SUBCOLLECTION
+    match /companies/{companyId}/leads/{leadId} {
+      // Allow authenticated users to create leads
+      allow create: if isSignedIn()
+                    && request.resource.data.addedBy == request.auth.uid;
+
+      // Allow reads if:
+      // 1. User is admin (can see everything)
+      // 2. OR User is the creator (checked against resource.data.addedBy)
+      allow read: if isSignedIn() && 
+                  (isAdmin(companyId) || resource.data.addedBy == request.auth.uid);
+      
+      // Allow users to update leads they created or admins to update any
+      allow update: if isSignedIn() && 
+                      (resource.data.addedBy == request.auth.uid || 
+                       isAdmin(companyId));
+      
+      // Allow users to delete their own leads or admins to delete any
+      allow delete: if isSignedIn() && 
+                      (resource.data.addedBy == request.auth.uid || 
+                       isAdmin(companyId));
+    }
+
+    // WORK SESSIONS SUBCOLLECTION (Legacy - under companies)
+    match /companies/{companyId}/work_sessions/{sessionId} {
+       // Allow authenticated users to create sessions (staff starting day)
+       allow create: if isSignedIn()
+                     && request.resource.data.userId == request.auth.uid
+                     && request.resource.data.companyId == companyId;
+
+       // Allow reads if Admin OR Owner
+       allow read: if isSignedIn() && 
+                   (isAdmin(companyId) || resource.data.userId == request.auth.uid);
+
+       // Allow owner to update (end day)
+       allow update: if isSignedIn() && 
+                     resource.data.userId == request.auth.uid;
+
+       // Location points subcollection
+       match /location_points/{pointId} {
+         allow read, create: if isSignedIn();
+       }
+    }
+    
+    // ROOT-LEVEL WORK SESSIONS (New structure for Phase 7)
+    match /work_sessions/{sessionId} {
+       // Allow create: authenticated user creating their own session
+       allow create: if isSignedIn()
+                     && request.resource.data.userId == request.auth.uid;
+
+       // Allow read: session owner or any authenticated user (for admin queries)
+       allow read: if isSignedIn();
+
+       // Allow update: session owner only
+       allow update: if isSignedIn() && 
+                     resource.data.userId == request.auth.uid;
+       
+       // Allow delete: session owner only
+       allow delete: if isSignedIn() && 
+                     resource.data.userId == request.auth.uid;
+
+       // Location points subcollection
+       match /location_points/{pointId} {
+         allow read: if isSignedIn();
+         allow create: if isSignedIn();
+       }
+       
+       // Detected stops subcollection
+       match /detected_stops/{stopId} {
+         allow read: if isSignedIn();
+         allow create, update: if isSignedIn();
+       }
+    }
+  }
+}
