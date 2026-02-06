@@ -56,5 +56,11 @@
 		<true/>
 		<key>UIStatusBarHidden</key>
 		<false/>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>LeadBook needs access to your photo library to select images for leads.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>LeadBook needs access to your camera to take photos for leads.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>LeadBook needs access to your microphone for video recording.</string>
 	</dict>
 </plist>
